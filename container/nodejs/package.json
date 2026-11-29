@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "node",
   "main": "index.js",
+  "type": "module",
   "author": "ygkkk",
   "license": "MIT",
   "private": false,

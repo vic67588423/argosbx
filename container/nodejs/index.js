@@ -1,32 +1,33 @@
-const os = require('os');
-const http = require('http');
-const fs = require('fs');
-const net = require('net');
-const { exec, execSync } = require('child_process');
-function ensureModule(name) {
-    try {
-        require.resolve(name);
-    } catch (e) {
-        console.log(`Module '${name}' not found. Installing...`);
-        execSync(`npm install ${name}`, { stdio: 'inherit' });
-    }
-}
-const { WebSocket, createWebSocketStream } = require('ws');
-const subtxt = `${process.env.HOME}/agsbx/jh.txt`;
+import os from 'node:os';
+import http from 'node:http';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { exec } from 'node:child_process';
+import { WebSocketServer, createWebSocketStream } from 'ws';
+import service from './service.mjs';
+
+const appDir = path.dirname(fileURLToPath(import.meta.url));
+const { uuid, domain } = service.input();
+const uuidValue = uuid.expose();
 const NAME = process.env.NAME || os.hostname();
-const PORT = process.env.PORT || 3000;
-const uuid = process.env.uuid || '79411d85-b0dc-4cd2-b46c-01789a18c650';
-const DOMAIN = process.env.DOMAIN || 'YOUR.DOMAIN';
-const vlessInfo = `vless://${uuid}@${DOMAIN}:443?encryption=none&security=tls&sni=${DOMAIN}&fp=chrome&type=ws&host=${DOMAIN}&path=%2F#Vl-ws-tls-${NAME}`;
+const PORT = service.port();
+const subtxt = `${process.env.HOME}/agsbx/jh.txt`;
+const vlessInfo = `vless://${uuidValue}@${domain}:443?encryption=none&security=tls&sni=${domain}&fp=chrome&type=ws&host=${domain}&path=%2F#Vl-ws-tls-${NAME}`;
 console.log(`vless-ws-tls节点分享: ${vlessInfo}`);
 
-fs.chmod("start.sh", 0o777, (err) => {
+// start.sh reads its configuration from the environment; hand it the values
+// the service declared.
+process.env.uuid = uuidValue;
+
+fs.chmod(path.join(appDir, 'start.sh'), 0o777, (err) => {
     if (err) {
         console.error(`start.sh empowerment failed: ${err}`);
         return;
     }
     console.log(`start.sh empowerment successful`);
-    const child = exec('bash start.sh');
+    const child = exec('bash start.sh', { cwd: appDir });
     child.stdout.on('data', (data) => console.log(data));
     child.stderr.on('data', (data) => console.error(data));
     child.on('close', (code) => {
@@ -43,7 +44,7 @@ const server = http.createServer((req, res) => {
         return;
     }
 
-    if (req.url === `/${uuid}`) {
+    if (req.url === `/${uuidValue}`) {
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
         if (fs.existsSync(subtxt)) {
             fs.readFile(subtxt, 'utf8', (err, data) => {
@@ -68,8 +69,8 @@ server.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
 });
 
-const wss = new (require('ws').Server)({ server });
-const uuidkey = uuid.replace(/-/g, "");
+const wss = new WebSocketServer({ server });
+const uuidkey = uuidValue.replace(/-/g, "");
 wss.on('connection', ws => {
     ws.once('message', msg => {
         const [VERSION] = msg;
